@@ -13,7 +13,6 @@
 
   <ItemGroup>
     <Folder Include="Commands\" />
-    <Folder Include="Common\Interfaces\" />
     <Folder Include="Queries\" />
   </ItemGroup>
 
