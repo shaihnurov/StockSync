@@ -486,3 +486,13 @@ $RECYCLE.BIN/
 # Vim temporary swap files
 *.swp
 /docs
+
+# StockSync
+data/
+exchange/stocks.csv
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
