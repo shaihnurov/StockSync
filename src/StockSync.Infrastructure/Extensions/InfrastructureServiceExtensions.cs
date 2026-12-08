@@ -1,6 +1,8 @@
 ﻿using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using StockSync.Application.Common.Interfaces;
 using StockSync.Application.Common.Options;
+using StockSync.Infrastructure.Files;
 using StockSync.Infrastructure.Options;
 
 namespace StockSync.Infrastructure.Extensions;
@@ -37,6 +39,7 @@ public static class InfrastructureServiceExtensions
             .ValidateOnStart();
 
         services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<IStockFileReader, CsvStockFileReader>();
 
         return services;
     }
