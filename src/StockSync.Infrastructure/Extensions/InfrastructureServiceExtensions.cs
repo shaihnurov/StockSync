@@ -24,6 +24,8 @@ public static class InfrastructureServiceExtensions
             .Validate(options => options.WarehouseId is null or > 0, "Идентификатор склада должен быть положительным")
             .ValidateOnStart();
 
+        services.AddOptions<WarehouseSelectionOptions>().Bind(configuration.GetSection(WarehouseSelectionOptions.SectionName));
+
         services.AddOptions<SyncOptions>().Bind(configuration.GetSection(SyncOptions.SectionName))
             .Validate(options => !string.IsNullOrWhiteSpace(options.FilePath), "Не указан путь к файлу остатков")
             .Validate(options => options.BatchSize is > 0 and <= 1000, "Размер батча должен быть от 1 до 1000")
