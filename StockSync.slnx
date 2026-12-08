@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/StockSync.API/StockSync.API.csproj" />
+    <Project Path="src/StockSync.Application/StockSync.Application.csproj" />
+    <Project Path="src/StockSync.Domain/StockSync.Domain.csproj" />
+    <Project Path="src/StockSync.Infrastructure/StockSync.Infrastructure.csproj" />
+    <Project Path="src/StockSync.Persistence/StockSync.Persistence.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/StockSync.UnitTests/StockSync.UnitTests.csproj" />
+  </Folder>
+</Solution>
