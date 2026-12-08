@@ -23,6 +23,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\StockSync.Application\StockSync.Application.csproj" />
     <ProjectReference Include="..\..\src\StockSync.Infrastructure\StockSync.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\StockSync.Persistence\StockSync.Persistence.csproj" />
   </ItemGroup>
 
 </Project>
