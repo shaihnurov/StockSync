@@ -11,6 +11,14 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Folder Include="Commands\" />
+    <Folder Include="Common\Interfaces\" />
+    <Folder Include="Queries\" />
+    <Folder Include="Common\Behaviors\" />
+    <Folder Include="Extensions\" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
