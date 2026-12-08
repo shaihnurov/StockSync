@@ -40,6 +40,7 @@ public static class InfrastructureServiceExtensions
 
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IStockFileReader, CsvStockFileReader>();
+        services.AddWildberriesClients();
 
         return services;
     }
