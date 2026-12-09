@@ -345,4 +345,47 @@ public sealed class SyncIntegrationTests
         Assert.Equal(15, writes[0][101]);
         Assert.Equal(0, writes[1][101]);
     }
+
+    /// <summary>
+    /// Проверяет суммирование остатков разных штрихкодов одного размера с последующей проверкой через API
+    /// </summary>
+    [Fact]
+    public async Task Normal_MultipleBarcodesForSameSize_AggregatesStocks()
+    {
+        using var fixture = new SyncIntegrationFixture();
+
+        await fixture.WriteCsvAsync(
+            """
+            1010;15
+            1011;25
+            1020;0
+            1030;10
+            """);
+
+        var (ExitCode, Status) = await fixture.RunAsync();
+
+        var run = Assert.IsType<SyncRun>(Status.Run);
+
+        Assert.Equal(SyncExitCode.Success, ExitCode);
+        Assert.Equal(SyncMode.Normal, run.Mode);
+        Assert.True(run.Success);
+
+        Assert.Equal(1, run.Attempts);
+        Assert.Equal(3, run.UpdatedCount);
+        Assert.Equal(0, run.FailedCount);
+
+        Assert.Empty(Status.Failures);
+
+        Assert.Equal(3, fixture.Api.Stocks.Count);
+
+        Assert.Equal(40, fixture.Api.Stocks[101]);
+        Assert.Equal(0, fixture.Api.Stocks[102]);
+        Assert.Equal(10, fixture.Api.Stocks[103]);
+
+        var sentStocks = fixture.Api.Writes.SelectMany(batch => batch).ToArray();
+
+        Assert.Equal(3, sentStocks.Length);
+
+        Assert.Single(sentStocks, stock => stock.Key == 101 && stock.Value == 40);
+    }
 }

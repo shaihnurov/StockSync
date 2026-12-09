@@ -22,6 +22,11 @@ public sealed class SyncStocksCommandHandler(IStockFileReader reader, IProductMa
     IOptions<WarehouseSelectionOptions> warehouseOptions, TimeProvider clock, ILogger<SyncStocksCommandHandler> logger) : IRequestHandler<SyncStocksCommand, SyncRun>
 {
     /// <summary>
+    /// Максимальный допустимый суммарный остаток одного размера товара Wildberries
+    /// </summary>
+    private const int MaxStockAmount = 100000;
+
+    /// <summary>
     /// Репозиторий сопоставлений
     /// </summary>
     private readonly IProductMappingRepository _mappings = mappings;
@@ -247,48 +252,59 @@ public sealed class SyncStocksCommandHandler(IStockFileReader reader, IProductMa
     }
 
     /// <summary>
-    /// Формирует уникальные позиции Normal или Fallback, исключая конфликтующие сопоставления
+    /// Формирует уникальные товарные позиции для Normal и Fallback с суммированием остатков по chrtId
     /// </summary>
-    private static List<SyncTarget> BuildTargets(ParseResult file, IReadOnlyList<ProductMapping> mappings, bool fallback, HashSet<string> ambiguous,
-        List<SyncFailure> failures)
+    private static List<SyncTarget> BuildTargets(ParseResult file, IReadOnlyList<ProductMapping> mappings, bool fallback, 
+        HashSet<string> ambiguous, List<SyncFailure> failures)
     {
         if (fallback)
         {
-            return [.. mappings.Where(mapping => mapping.ChrtId > 0).GroupBy(mapping => mapping.ChrtId)
+            return
+            [
+                .. mappings.Where(mapping => mapping.ChrtId > 0).GroupBy(mapping => mapping.ChrtId)
                 .Select(group => new SyncTarget
                 {
                     Barcode = group.First().Barcode,
-                    Balance = new StockBalance 
-                    { 
-                        ChrtId = group.Key, 
-                        Amount = 1 
+                    Balance = new StockBalance
+                    {
+                        ChrtId = group.Key,
+                        Amount = 1
                     }
-                })];
+                })
+            ];
         }
 
         var lookup = mappings.ToLookup(mapping => mapping.Barcode, StringComparer.Ordinal);
+
         var candidates = new List<SyncTarget>();
 
         foreach (var row in file.Rows)
         {
             var ids = lookup[row.Barcode].Select(mapping => mapping.ChrtId).Where(id => id > 0).Distinct().ToArray();
+
             if (ambiguous.Contains(row.Barcode) || ids.Length != 1)
             {
                 var isAmbiguous = ambiguous.Contains(row.Barcode) || ids.Length > 1;
+
                 failures.Add(new SyncFailure
                 {
-                    Barcode = row.Barcode, LineNumber = row.LineNumber,
+                    Barcode = row.Barcode,
+                    LineNumber = row.LineNumber,
                     Reason = isAmbiguous ? FailureReason.AmbiguousProductMapping : FailureReason.ProductMappingNotFound,
                     Details = isAmbiguous ? "Баркод связан с несколькими размерами" : "Сопоставление баркода не найдено"
                 });
+
                 continue;
             }
 
             candidates.Add(new SyncTarget
             {
-                Barcode = row.Barcode, LineNumber = row.LineNumber,
-                Balance = new StockBalance 
-                { 
+                Barcode = row.Barcode,
+                LineNumber = row.LineNumber,
+                SourceRows = [row],
+
+                Balance = new StockBalance
+                {
                     ChrtId = ids[0],
                     Amount = row.Amount
                 }
@@ -296,16 +312,33 @@ public sealed class SyncStocksCommandHandler(IStockFileReader reader, IProductMa
         }
 
         var targets = new List<SyncTarget>();
+
         foreach (var group in candidates.GroupBy(target => target.Balance.ChrtId))
         {
+            var totalAmount = group.Sum(target => (long)target.Balance.Amount);
+
+            if (totalAmount > MaxStockAmount)
+            {
+                failures.AddRange(group.Select(target => SyncBatchProcessor.CreateFailure(target, FailureReason.AmountLimitExceeded,
+                        $"Суммарный остаток {totalAmount} для " + $"chrtId {group.Key} превышает " + $"допустимое значение {MaxStockAmount}")));
+                continue;
+            }
+
             if (group.Count() == 1)
             {
                 targets.Add(group.First());
                 continue;
             }
 
-            failures.AddRange(group.Select(target => SyncBatchProcessor.CreateFailure(
-                target, FailureReason.ConflictingChrtId, "Несколько строк CSV соответствуют одному chrtId")));
+            targets.Add(new SyncTarget
+            {
+                SourceRows = [.. group.SelectMany(target => target.SourceRows)],
+                Balance = new StockBalance
+                {
+                    ChrtId = group.Key,
+                    Amount = (int)totalAmount
+                }
+            });
         }
 
         return targets;

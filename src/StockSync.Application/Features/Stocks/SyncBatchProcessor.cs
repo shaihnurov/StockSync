@@ -105,11 +105,17 @@ internal static class SyncBatchProcessor
     }
 
     /// <summary>
-    /// Создаёт диагностическую запись, связанную с товаром и ответом API
+    /// Создаёт диагностическую запись, связанную с товаром, исходными строками и ответом API
     /// </summary>
     public static SyncFailure CreateFailure(SyncTarget target, FailureReason reason, string details, WbResult? response = null, WbError? error = null)
     {
-        return new()
+        if (target.SourceRows.Count > 1)
+        {
+            var sources = string.Join("; ", target.SourceRows.Select(row => $"строка {row.LineNumber}, " + $"баркод {row.Barcode}, " + $"остаток {row.Amount}"));
+            details += $". Исходные строки CSV: {sources}";
+        }
+
+        return new SyncFailure
         {
             Barcode = target.Barcode,
             ChrtId = target.Balance.ChrtId,

@@ -56,22 +56,17 @@ public enum FailureReason
     AmbiguousProductMapping = 9,
 
     /// <summary>
-    /// Несколько штрихкодов соответствуют одному идентификатору размера товара
-    /// </summary>
-    ConflictingChrtId = 10,
-
-    /// <summary>
     /// Ошибка взаимодействия с API Wildberries
     /// </summary>
-    WildberriesApiError = 11,
+    WildberriesApiError = 10,
 
     /// <summary>
     /// Постоянная ошибка обновления остатка товара
     /// </summary>
-    PermanentProductError = 12,
+    PermanentProductError = 11,
 
     /// <summary>
     /// Фактический остаток не соответствует отправленному
     /// </summary>
-    StockVerificationFailed = 13
+    StockVerificationFailed = 12
 }
