@@ -1,19 +1,16 @@
 using Serilog;
-using StockSync.Application.Extensions;
-using StockSync.Infrastructure.Extensions;
+using StockSync.API.Extensions;
+using StockSync.API.Startup;
 using StockSync.Persistence.Extensions;
 
-var builder = WebApplication.CreateBuilder(args);
+var launch = SyncLaunchArguments.Parse(args);
 
-builder.Services.AddSerilog((services, configuration) =>
-{
-    configuration.ReadFrom.Configuration(builder.Configuration).ReadFrom.Services(services);
-});
+if (launch.RunOnce)
+    return await RunOnceAsync(launch.ConfigurationArguments);
 
-builder.Services.AddApplication();
-builder.Services.AddInfrastructure(builder.Configuration);
-builder.Services.AddPersistence(builder.Configuration, builder.Environment.ContentRootPath);
+var builder = WebApplication.CreateBuilder(launch.ConfigurationArguments);
 
+builder.AddStockSync(runOnce: false);
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
@@ -36,3 +33,36 @@ app.UseAuthorization();
 app.MapControllers();
 
 await app.RunAsync();
+return (int)SyncExitCode.Success;
+
+/// <summary>
+/// Запускает синхронизацию в Generic Host без HTTP-сервера и возвращает код завершения процесса
+/// </summary>
+static async Task<int> RunOnceAsync(string[] configurationArguments)
+{
+    try
+    {
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+        {
+            Args = configurationArguments,
+            EnvironmentName = Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT") ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
+        });
+
+        builder.AddStockSync(runOnce: true);
+
+        using var host = builder.Build();
+        await host.Services.InitializeDatabaseAsync();
+
+        var executionState = host.Services.GetRequiredService<SyncExecutionState>();
+
+        await host.StartAsync();
+        await host.WaitForShutdownAsync();
+
+        return (int)executionState.ExitCode;
+    }
+    catch (Exception exception)
+    {
+        Console.Error.WriteLine($"Ошибка режима --once: {exception.GetType().Name}.");
+        return (int)SyncExitCode.Failed;
+    }
+}
