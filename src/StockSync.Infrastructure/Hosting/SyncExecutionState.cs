@@ -1,4 +1,4 @@
-namespace StockSync.API.Startup;
+namespace StockSync.Infrastructure.Hosting;
 
 /// <summary>
 /// Передаёт результат однократного запуска от фонового сервиса к точке входа приложения

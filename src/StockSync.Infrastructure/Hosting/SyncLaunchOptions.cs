@@ -1,4 +1,4 @@
-namespace StockSync.API.Startup;
+namespace StockSync.Infrastructure.Hosting;
 
 /// <summary>
 /// Определяет режим работы фонового сервиса при запуске процесса

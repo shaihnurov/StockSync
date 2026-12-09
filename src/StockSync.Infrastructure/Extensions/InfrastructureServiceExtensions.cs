@@ -2,7 +2,9 @@
 using Microsoft.Extensions.DependencyInjection;
 using StockSync.Application.Common.Interfaces;
 using StockSync.Application.Common.Options;
+using StockSync.Infrastructure.BackgroundServices;
 using StockSync.Infrastructure.Files;
+using StockSync.Infrastructure.Hosting;
 using StockSync.Infrastructure.Options;
 
 namespace StockSync.Infrastructure.Extensions;
@@ -43,6 +45,22 @@ public static class InfrastructureServiceExtensions
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IStockFileReader, CsvStockFileReader>();
         services.AddWildberriesClients();
+
+        return services;
+    }
+
+    /// <summary>
+    /// Регистрирует фоновый сервис синхронизации и настройки режима его выполнения
+    /// </summary>
+    public static IServiceCollection AddSyncBackgroundService( this IServiceCollection services, bool runOnce)
+    {
+        services.AddSingleton(new SyncLaunchOptions
+        {
+            RunOnce = runOnce
+        });
+
+        services.AddSingleton<SyncExecutionState>();
+        services.AddHostedService<SyncBackgroundService>();
 
         return services;
     }
