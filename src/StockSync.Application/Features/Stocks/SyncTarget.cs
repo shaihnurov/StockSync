@@ -1,9 +1,11 @@
 using StockSync.Application.Common.Models.Wildberries;
+using StockSync.Domain.Models;
 
 namespace StockSync.Application.Features.Stocks;
 
 /// <summary>
-/// Подготовленная к отправке позиция с информацией об исходных данных
+/// Подготовленная к отправке позиция с информацией
+/// об исходных данных
 /// </summary>
 internal sealed class SyncTarget
 {
@@ -13,12 +15,18 @@ internal sealed class SyncTarget
     public required StockBalance Balance { get; init; }
 
     /// <summary>
-    /// Исходный баркод для диагностики
+    /// Исходный баркод для диагностики отдельной строки
     /// </summary>
     public string? Barcode { get; init; }
 
     /// <summary>
-    /// Номер строки CSV, если позиция получена из файла
+    /// Номер строки CSV для неагрегированной позиции
     /// </summary>
     public int? LineNumber { get; init; }
+
+    /// <summary>
+    /// Исходные строки CSV, использованные
+    /// при формировании товарного остатка
+    /// </summary>
+    public IReadOnlyList<StockRow> SourceRows { get; init; } = [];
 }

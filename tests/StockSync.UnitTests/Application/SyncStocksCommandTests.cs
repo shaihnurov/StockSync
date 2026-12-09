@@ -150,12 +150,13 @@ public sealed class SyncStocksCommandTests
     }
 
     /// <summary>
-    /// Проверяет исключение неизвестных баркодов и нескольких строк одного размера
+    /// Проверяет суммирование остатков разных штрихкодов одного размера и исключение неизвестных штрихкодов
     /// </summary>
     [Fact]
-    public async Task Normal_SkipsUnmappedAndConflictingSizes()
+    public async Task Normal_AggregatesSizesAndSkipsUnmappedBarcodes()
     {
         var fixture = new Fixture();
+
         fixture.Options.VerifyAfterWrite = false;
         fixture.SetMappings(("001", 7UL), ("002", 7UL), ("003", 9UL));
         fixture.SetFile(Fresh(fixture, Row("001", 3), Row("002", 4, 3), Row("003", 5, 4), Row("004", 6, 5)));
@@ -163,12 +164,79 @@ public sealed class SyncStocksCommandTests
         var run = await fixture.ExecuteAsync();
 
         Assert.False(run.Success);
+        Assert.Equal(2, run.UpdatedCount);
+        Assert.Equal(1, run.FailedCount);
+
+        var failure = Assert.Single(fixture.SavedFailures);
+
+        Assert.Equal(FailureReason.ProductMappingNotFound, failure.Reason);
+
+        Assert.Equal("004", failure.Barcode);
+
+        await fixture.Stocks.Received(1).UpdateStocksAsync(10, Arg.Is<IReadOnlyCollection<StockBalance>>(stocks => stocks.Count == 2 && stocks.Any(stock => 
+            stock.ChrtId == 7 && stock.Amount == 7) && stocks.Any(stock => stock.ChrtId == 9 && stock.Amount == 5)), Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>
+    /// Проверяет суммирование остатков одного размера с учётом нулевых и максимально допустимых значений
+    /// </summary>
+    [Theory]
+    [InlineData(0, 0, 0)]
+    [InlineData(0, 7, 7)]
+    [InlineData(15, 15, 30)]
+    [InlineData(50000, 50000, 100000)]
+    public async Task Normal_AggregatesAmountsByChrtId(int firstAmount, int secondAmount, int expectedAmount)
+    {
+        var fixture = new Fixture();
+
+        fixture.SetMappings(("001", 7UL), ("002", 7UL));
+        fixture.SetFile(Fresh(fixture, Row("001", firstAmount), Row("002", secondAmount, 3)));
+        fixture.Stocks.GetStocksAsync(10, Arg.Any<IReadOnlyCollection<ulong>>(), 
+            Arg.Any<CancellationToken>()).Returns(Success<IReadOnlyList<StockBalance>>([Balance(7, expectedAmount)]));
+
+        var run = await fixture.ExecuteAsync();
+
+        Assert.True(run.Success);
+        Assert.Equal(SyncMode.Normal, run.Mode);
         Assert.Equal(1, run.UpdatedCount);
-        Assert.Equal(3, run.FailedCount);
-        Assert.Equal(2, fixture.SavedFailures.Count(failure => failure.Reason == FailureReason.ConflictingChrtId));
-        Assert.Contains(fixture.SavedFailures, failure => failure.Reason == FailureReason.ProductMappingNotFound && failure.Barcode == "004");
-        await fixture.Stocks.Received(1).UpdateStocksAsync(10, Arg.Is<IReadOnlyCollection<StockBalance>>(stocks => stocks.Single().ChrtId == 9),
-            Arg.Any<CancellationToken>());
+        Assert.Equal(0, run.FailedCount);
+
+        Assert.Empty(fixture.SavedFailures);
+
+        await fixture.Stocks.Received(1).UpdateStocksAsync(10, Arg.Is<IReadOnlyCollection<StockBalance>>(stocks => stocks.Count == 1 && 
+            stocks.Any(stock => stock.ChrtId == 7 && stock.Amount == expectedAmount)), Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>
+    /// Проверяет исключение агрегированной позиции при превышении максимально допустимого остатка
+    /// </summary>
+    [Fact]
+    public async Task Normal_AggregatedAmountExceedsLimit_ReportsFailures()
+    {
+        var fixture = new Fixture();
+
+        fixture.Options.VerifyAfterWrite = false;
+        fixture.SetMappings(("001", 7UL), ("002", 7UL), ("003", 9UL));
+        fixture.SetFile(Fresh(fixture, Row("001", 70000), Row("002", 50000, 3), Row("003", 25, 4)));
+
+        var run = await fixture.ExecuteAsync();
+
+        Assert.False(run.Success);
+        Assert.Equal(1, run.UpdatedCount);
+        Assert.Equal(2, run.FailedCount);
+
+        Assert.Equal(2, fixture.SavedFailures.Count);
+
+        Assert.All(fixture.SavedFailures, failure =>
+        {
+            Assert.Equal(FailureReason.AmountLimitExceeded, failure.Reason);
+
+            Assert.Equal(7UL, failure.ChrtId);
+            Assert.Contains("120000", failure.Details);
+        });
+
+        await fixture.Stocks.Received(1).UpdateStocksAsync(10, Arg.Is<IReadOnlyCollection<StockBalance>>(stocks => stocks.Count == 1 &&
+            stocks.Any(stock => stock.ChrtId == 9 && stock.Amount == 25)), Arg.Any<CancellationToken>());
     }
 
     /// <summary>
