@@ -60,7 +60,7 @@ public sealed class WbStocksClient(HttpClient client, IOptions<WbOptions> option
     }
 
     /// <summary>
-    /// Получает фактические остатки указанных размеров на складе
+    /// Получает фактические остатки указанных размеров на складе, объединяя идентичные записи одного chrtId
     /// </summary>
     public async Task<WbResult<IReadOnlyList<StockBalance>>> GetStocksAsync(long warehouseId, IReadOnlyCollection<ulong> chrtIds, CancellationToken ct)
     {
@@ -68,13 +68,15 @@ public sealed class WbStocksClient(HttpClient client, IOptions<WbOptions> option
         ct.ThrowIfCancellationRequested();
 
         if (warehouseId <= 0 || chrtIds.Count is < 1 or > MaxBatchSize || chrtIds.Any(id => id == 0))
+        {
             return WbHttpTransport.Failure<IReadOnlyList<StockBalance>>(WbFailureKind.Configuration, "Некорректный склад или список идентификаторов");
+        }
 
         using var request = new HttpRequestMessage(HttpMethod.Post, GetPath(warehouseId))
         {
-            Content = JsonContent.Create(new StockReadRequest 
-            { 
-                ChrtIds = [.. chrtIds] 
+            Content = JsonContent.Create(new StockReadRequest
+            {
+                ChrtIds = [.. chrtIds]
             })
         };
 
@@ -86,22 +88,35 @@ public sealed class WbStocksClient(HttpClient client, IOptions<WbOptions> option
         var requestedIds = chrtIds.ToHashSet();
         var stocks = response.Data?.Stocks;
 
-        if (stocks is null || stocks.Any(stock => stock is null || !requestedIds.Contains(stock.ChrtId) || stock.Amount < 0) ||
-            stocks.Select(stock => stock.ChrtId).Distinct().Count() != stocks.Length)
+        if (stocks is null || stocks.Any(stock => stock is null || !requestedIds.Contains(stock.ChrtId) || stock.Amount < 0))
+            return WbHttpTransport.Failure<IReadOnlyList<StockBalance>>(WbFailureKind.InvalidResponse, "Некорректные данные остатков в ответе API", response.HttpStatusCode);
+
+        var balances = new List<StockBalance>();
+
+        foreach (var group in stocks.GroupBy(stock => stock.ChrtId))
         {
-            return WbHttpTransport.Failure<IReadOnlyList<StockBalance>>(WbFailureKind.InvalidResponse, "Некорректные данные остатков в ответе API",
-                response.HttpStatusCode);
+            ct.ThrowIfCancellationRequested();
+
+            var amounts = group.Select(stock => stock.Amount).Distinct().ToArray();
+
+            if (amounts.Length != 1)
+            {
+                return WbHttpTransport.Failure<IReadOnlyList<StockBalance>>(WbFailureKind.InvalidResponse, 
+                    $"API вернул разные остатки для chrtId " + $"{group.Key}: {string.Join(", ", amounts)}", response.HttpStatusCode);
+            }
+
+            balances.Add(new StockBalance
+            {
+                ChrtId = group.Key,
+                Amount = amounts[0]
+            });
         }
 
         return new WbResult<IReadOnlyList<StockBalance>>
         {
             FailureKind = WbFailureKind.None,
             HttpStatusCode = response.HttpStatusCode,
-            Data = [.. stocks.Select(stock => new StockBalance
-            {
-                ChrtId = stock.ChrtId,
-                Amount = stock.Amount
-            })]
+            Data = balances
         };
     }
 

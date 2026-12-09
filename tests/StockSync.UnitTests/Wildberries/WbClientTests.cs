@@ -453,6 +453,74 @@ public sealed class WbClientTests
     }
 
     /// <summary>
+    /// Проверяет объединение идентичных записей одного chrtId
+    /// без суммирования фактических остатков Wildberries
+    /// </summary>
+    [Theory]
+    [InlineData(239)]
+    [InlineData(0)]
+    public async Task GetStocksAsync_IdenticalDuplicates_ReturnsSingleBalance( int amount)
+    {
+        var body = $$"""
+        {
+            "stocks": [
+                {"chrtId":123,"amount":{{amount}}},
+                {"chrtId":123,"amount":{{amount}}}
+            ]
+        }
+        """;
+
+        using var http = CreateClient((_, _) => Task.FromResult(JsonResponse(HttpStatusCode.OK, body)));
+
+        var client = new WbStocksClient(http, CreateOptions(), TimeProvider.System);
+
+        var result = await client.GetStocksAsync(42, [123UL], CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+
+        var stock = Assert.Single(result.Data!);
+
+        Assert.Equal(123UL, stock.ChrtId);
+        Assert.Equal(amount, stock.Amount);
+    }
+
+    /// <summary>
+    /// Проверяет отклонение неоднозначного ответа API,
+    /// содержащего разные остатки одного chrtId
+    /// </summary>
+    [Fact]
+    public async Task GetStocksAsync_ConflictingDuplicates_ReturnsError()
+    {
+        const string body = """
+        {
+            "stocks": [
+                {"chrtId":123,"amount":239},
+                {"chrtId":123,"amount":150}
+            ]
+        }
+        """;
+
+        using var http = CreateClient((_, _) => Task.FromResult(JsonResponse(HttpStatusCode.OK, body)));
+
+        var client = new WbStocksClient(http, CreateOptions(), TimeProvider.System);
+
+        var result = await client.GetStocksAsync(42, [123UL], CancellationToken.None);
+
+        Assert.False(result.IsSuccess);
+
+        Assert.Equal(WbFailureKind.InvalidResponse, result.FailureKind);
+
+        Assert.Equal(200, result.HttpStatusCode);
+        Assert.Null(result.Data);
+
+        var error = Assert.Single(result.Errors);
+
+        Assert.Contains("123", error.Message);
+        Assert.Contains("239", error.Message);
+        Assert.Contains("150", error.Message);
+    }
+
+    /// <summary>
     /// Формирует тестовые настройки с фиктивными токенами
     /// </summary>
     private static IOptions<WbOptions> CreateOptions() => Options.Create(new WbOptions
