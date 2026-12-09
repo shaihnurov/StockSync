@@ -133,19 +133,70 @@ public sealed class CsvStockFileReaderTests : IDisposable
     }
 
     /// <summary>
-    /// Проверяет дедупликацию одинаковых строк
+    /// Проверяет исключение всех идентичных дубликатов
     /// </summary>
     [Fact]
-    public async Task ReadAsync_IdenticalDuplicates_ReturnsOneRowAndWarning()
+    public async Task ReadAsync_IdenticalDuplicates_ExcludesAllRows()
     {
-        var result = await ReadFileAsync("баркод;остаток\n123;115\n123;115");
+        var result = await ReadFileAsync("баркод;остаток\n123;115\n123;115\n456;42");
 
         Assert.True(result.IsSuccess);
-        Assert.Single(result.Rows);
-        Assert.Empty(result.Failures);
-        var warning = Assert.Single(result.Warnings);
-        Assert.Equal(FailureReason.DuplicateBarcode, warning.Reason);
-        Assert.Equal(3, warning.LineNumber);
+        Assert.Equal("456", Assert.Single(result.Rows).Barcode);
+
+        Assert.Equal(2, result.Failures.Count);
+
+        Assert.Equal([2, 3], result.Failures.Select(failure => failure.LineNumber));
+
+        Assert.All(result.Failures, failure =>
+        {
+            Assert.Equal("123", failure.Barcode);
+            Assert.Equal(FailureReason.DuplicateBarcode, failure.Reason);
+        });
+
+        Assert.Empty(result.Warnings);
+    }
+
+    /// <summary>
+    /// Проверяет исключение дубликатов, даже если одна из строк содержит некорректный остаток
+    /// </summary>
+    [Theory]
+    [InlineData("123;н/д", FailureReason.InvalidAmount)]
+    [InlineData("123;-1", FailureReason.NegativeAmount)]
+    [InlineData("123;100001", FailureReason.AmountLimitExceeded)]
+    [InlineData("123;100;200", FailureReason.InvalidRowFormat)]
+    public async Task ReadAsync_DuplicateWithInvalidRow_ExcludesAllOccurrences(string invalidRow, FailureReason expectedReason)
+    {
+        var result = await ReadFileAsync($"баркод;остаток\n123;115\n{invalidRow}\n456;42");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("456", Assert.Single(result.Rows).Barcode);
+        Assert.Equal(2, result.Failures.Count);
+
+        Assert.Equal(FailureReason.DuplicateBarcode, result.Failures[0].Reason);
+
+        Assert.Equal(expectedReason, result.Failures[1].Reason);
+
+        Assert.All(result.Failures, failure => Assert.Equal("123", failure.Barcode));
+
+        Assert.Empty(result.Warnings);
+    }
+
+    /// <summary>
+    /// Проверяет исключение всех вхождений штрихкода, который встречается более двух раз
+    /// </summary>
+    [Fact]
+    public async Task ReadAsync_TripleDuplicate_ExcludesAllOccurrences()
+    {
+        var result = await ReadFileAsync("баркод;остаток\n123;115\n123;115\n456;42\n123;115");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("456", Assert.Single(result.Rows).Barcode);
+
+        Assert.Equal([2, 3, 5], result.Failures.Select(failure => failure.LineNumber));
+
+        Assert.All(result.Failures, failure => Assert.Equal(FailureReason.DuplicateBarcode, failure.Reason));
+
+        Assert.Empty(result.Warnings);
     }
 
     /// <summary>
