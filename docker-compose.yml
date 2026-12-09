@@ -1,0 +1,56 @@
+services:
+  stocksync:
+    image: stocksync:local
+
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    environment:
+      DOTNET_ENVIRONMENT: Production
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+
+      Sync__FilePath: /app/exchange/stocks.csv
+
+      Db__ConnectionString: Data Source=/app/data/stocksync.db
+
+    ports:
+      - "127.0.0.1:5082:8080"
+
+    volumes:
+      - type: bind
+        source: ./src/StockSync.API/exchange
+        target: /app/exchange
+        read_only: true
+
+      - type: volume
+        source: stocksync-data
+        target: /app/data
+
+      - type: volume
+        source: stocksync-logs
+        target: /app/logs
+
+    security_opt:
+      - no-new-privileges:true
+
+    cap_drop:
+      - ALL
+
+    stop_grace_period: 30s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  stocksync-data:
+  stocksync-logs:
