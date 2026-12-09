@@ -497,3 +497,10 @@ exchange/stocks.csv
 *.sqlite-wal
 *.sqlite-shm
 /src/StockSync.API/exchange
+
+# StockSync deployment
+.env.*
+!.env.example
+
+# Архивы сдачи проекта
+StockSync*.zip
