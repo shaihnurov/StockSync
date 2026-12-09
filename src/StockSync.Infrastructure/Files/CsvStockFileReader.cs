@@ -102,11 +102,12 @@ public sealed class CsvStockFileReader : IStockFileReader
     }
 
     /// <summary>
-    /// Проверяет заголовок, разбирает строки и исключает конфликтующие позиции
+    /// Проверяет заголовок, разбирает строки и исключает все повторяющиеся штрихкоды
     /// </summary>
     private static ParseResult Parse(string text, DateTimeOffset modifiedAt, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+
         var lines = text.Split('\n');
 
         if (!IsValidHeader(lines[0]))
@@ -114,7 +115,8 @@ public sealed class CsvStockFileReader : IStockFileReader
 
         var rows = new List<StockRow>();
         var failures = new List<ParseFailure>();
-        var warnings = new List<ParseFailure>();
+
+        var barcodeCounts = new Dictionary<string, int>(StringComparer.Ordinal);
 
         var lastLineIndex = lines.Length - 1;
 
@@ -125,13 +127,34 @@ public sealed class CsvStockFileReader : IStockFileReader
         {
             ct.ThrowIfCancellationRequested();
 
-            var row = ParseRow(lines[index], index + 1, failures);
+            var line = lines[index];
+            var separatorIndex = line.IndexOf(';');
+
+            var barcode = (separatorIndex >= 0 ? line[..separatorIndex] : line).Trim();
+
+            if (barcode.Length > 0 && barcode.All(character => character is >= '0' and <= '9'))
+                barcodeCounts[barcode] = barcodeCounts.GetValueOrDefault(barcode) + 1;
+
+            var row = ParseRow(line, index + 1, failures);
 
             if (row is not null)
                 rows.Add(row);
         }
 
-        var uniqueRows = ResolveDuplicates(rows, failures, warnings, ct);
+        for (var index = 0; index < failures.Count; index++)
+        {
+            var failure = failures[index];
+
+            if (failure.Barcode is { } barcode && barcodeCounts.GetValueOrDefault(barcode) > 1)
+            {
+                failures[index] = failure with
+                {
+                    Details = failure.Details + ". Штрихкод также повторяется в CSV"
+                };
+            }
+        }
+
+        var uniqueRows = ResolveDuplicates(rows, barcodeCounts, failures, ct);
 
         ct.ThrowIfCancellationRequested();
 
@@ -139,8 +162,9 @@ public sealed class CsvStockFileReader : IStockFileReader
         {
             Status = StockFileReadStatus.Success,
             Rows = uniqueRows,
-            Failures = [.. failures.OrderBy(failure => failure.LineNumber)],
-            Warnings = [.. warnings.OrderBy(warning => warning.LineNumber)],
+            Failures = [.. failures.OrderBy(
+            failure => failure.LineNumber)],
+            Warnings = [],
             FileModifiedAt = modifiedAt
         };
     }
@@ -211,9 +235,10 @@ public sealed class CsvStockFileReader : IStockFileReader
     }
 
     /// <summary>
-    /// Удаляет идентичные дубликаты и исключает строки с противоречивыми значениями остатков
+    /// Исключает все вхождения повторяющихся штрихкодов независимо от значений товарных остатков
     /// </summary>
-    private static List<StockRow> ResolveDuplicates(IEnumerable<StockRow> rows, List<ParseFailure> failures, List<ParseFailure> warnings, CancellationToken ct)
+    private static List<StockRow> ResolveDuplicates(IEnumerable<StockRow> rows, Dictionary<string, int> barcodeCounts, 
+        List<ParseFailure> failures, CancellationToken ct)
     {
         var result = new List<StockRow>();
 
@@ -221,20 +246,22 @@ public sealed class CsvStockFileReader : IStockFileReader
         {
             ct.ThrowIfCancellationRequested();
 
-            var first = group.First();
-
-            if (group.Any(row => row.Amount != first.Amount))
+            if (barcodeCounts[group.Key] == 1)
             {
-                foreach (var row in group)
-                    failures.Add(CreateFailure(row.LineNumber, row.Barcode, FailureReason.ConflictingBarcode, "Для одного штрихкода указаны разные остатки"));
-
+                result.Add(group.First());
                 continue;
             }
 
-            result.Add(first);
+            var firstAmount = group.First().Amount;
 
-            foreach (var duplicate in group.Skip(1))
-                warnings.Add(CreateFailure(duplicate.LineNumber, duplicate.Barcode, FailureReason.DuplicateBarcode, "Идентичная строка пропущена"));
+            var hasConflictingAmounts = group.Any(row => row.Amount != firstAmount);
+
+            var reason = hasConflictingAmounts ? FailureReason.ConflictingBarcode : FailureReason.DuplicateBarcode;
+
+            var details = hasConflictingAmounts ? "Для одного штрихкода указаны разные остатки" : "Штрихкод повторяется в CSV. Все вхождения исключены";
+
+            foreach (var row in group)
+                failures.Add(CreateFailure(row.LineNumber, row.Barcode, reason, details));
         }
 
         return result;

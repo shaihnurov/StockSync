@@ -36,7 +36,7 @@ public enum FailureReason
     InvalidRowFormat = 5,
 
     /// <summary>
-    /// Повторяющаяся строка с идентичными данными
+    /// Повторяющийся штрихкод, все вхождения которого исключены из синхронизации
     /// </summary>
     DuplicateBarcode = 6,
 
