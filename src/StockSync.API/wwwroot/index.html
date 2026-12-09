@@ -1,0 +1,389 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <title>StockSync — мониторинг</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            background: #f5f7fb;
+            color: #172033;
+            font-family: system-ui, sans-serif;
+        }
+
+        main {
+            max-width: 1280px;
+            margin: 36px auto;
+            padding: 0 24px;
+        }
+
+        h1 {
+            margin-bottom: 4px;
+        }
+
+        h2 {
+            font-size: 19px;
+        }
+
+        .muted {
+            color: #64748b;
+        }
+
+        .success {
+            color: #15803d;
+        }
+
+        .danger {
+            color: #b91c1c;
+        }
+
+        .warning {
+            color: #b45309;
+        }
+
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin: 24px 0;
+        }
+
+        .card {
+            padding: 20px;
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+        }
+
+        .value {
+            font-size: 30px;
+            font-weight: 650;
+            margin-top: 8px;
+        }
+
+        .panel {
+            margin-bottom: 20px;
+        }
+
+        .table-container {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+        }
+
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #e2e8f0;
+            overflow-wrap: anywhere;
+        }
+
+        th {
+            background: #f8fafc;
+        }
+
+        button {
+            cursor: pointer;
+            padding: 10px 18px;
+            background: #172033;
+            color: white;
+            border: 0;
+            border-radius: 8px;
+        }
+
+            button:disabled {
+                opacity: .5;
+                cursor: default;
+            }
+
+        #lastError {
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        #connectionStatus {
+            margin: 16px 0;
+        }
+    </style>
+</head>
+<body>
+    <main>
+        <h1>StockSync</h1>
+        <div class="muted">
+            Мониторинг синхронизации Wildberries
+        </div>
+
+        <p id="connectionStatus" role="status">
+            Загрузка данных...
+        </p>
+
+        <section class="card panel">
+            <h2 id="status">Ожидание синхронизации</h2>
+
+            <p>Начало: <span id="startedAt">—</span></p>
+            <p>Завершение: <span id="finishedAt">—</span></p>
+        </section>
+
+        <section class="metrics">
+            <article class="card">
+                <div class="muted">Обновлено товаров</div>
+                <div id="updatedCount"
+                     class="value success">—</div>
+            </article>
+
+            <article class="card">
+                <div class="muted">Не прошло</div>
+                <div id="failedCount"
+                     class="value danger">—</div>
+            </article>
+
+            <article class="card">
+                <div class="muted">Режим</div>
+                <div id="mode" class="value">—</div>
+            </article>
+
+            <article class="card">
+                <div class="muted">Попытка</div>
+                <div id="attempts" class="value">—</div>
+            </article>
+        </section>
+
+        <section class="card panel">
+            <h2>Файл товарных остатков</h2>
+
+            <p>
+                Последнее изменение:
+                <span id="fileModifiedAt">—</span>
+            </p>
+
+            <p>
+                Состояние:
+                <strong id="fileStatus">—</strong>
+            </p>
+
+            <p>
+                Допустимый возраст:
+                <span id="staleAfterMinutes">—</span>
+            </p>
+        </section>
+
+        <section class="card panel">
+            <h2>Последняя общая ошибка</h2>
+            <p id="lastError">—</p>
+        </section>
+
+        <section class="card panel">
+            <h2>Ошибки товарных позиций</h2>
+
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Строка</th>
+                            <th>Баркод</th>
+                            <th>ChrtId</th>
+                            <th>Причина</th>
+                            <th>Описание</th>
+                            <th>HTTP</th>
+                            <th>Request ID</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="failures"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <button id="refreshButton">Обновить</button>
+
+        <p class="muted">
+            Автоматическое обновление каждые 5 секунд.
+            Последнее получение данных:
+            <span id="lastRefresh">—</span>
+        </p>
+    </main>
+
+    <script>const refreshInterval = 5000;
+
+    const reasons = {
+        Unknown: "Неизвестная ошибка",
+        InvalidBarcode: "Некорректный баркод",
+        InvalidAmount: "Некорректный остаток",
+        NegativeAmount: "Отрицательный остаток",
+        AmountLimitExceeded: "Превышен лимит остатка",
+        InvalidRowFormat: "Некорректная строка CSV",
+        DuplicateBarcode: "Повторяющийся баркод",
+        ConflictingBarcode: "Конфликт остатков",
+        ProductMappingNotFound: "Товар не найден",
+        AmbiguousProductMapping: "Неоднозначный маппинг",
+        ConflictingChrtId: "Конфликт ChrtId",
+        WildberriesApiError: "Ошибка Wildberries API",
+        PermanentProductError: "Постоянная ошибка товара",
+        StockVerificationFailed: "Остаток не подтверждён"
+    };
+
+    let loading = false;
+    let timer;
+
+    function setText(id, value) {
+        document.getElementById(id).textContent =
+            value ?? "—";
+    }
+
+    function formatDate(value) {
+        if (!value) {
+            return "—";
+        }
+
+        return new Date(value).toLocaleString("ru-RU");
+    }
+
+    function renderFailures(failures) {
+        const tbody = document.getElementById("failures");
+
+        tbody.replaceChildren();
+
+        if (!failures.length) {
+            const row = tbody.insertRow();
+            const cell = row.insertCell();
+
+            cell.colSpan = 7;
+            cell.textContent = "Нет зарегистрированных ошибок";
+
+            return;
+        }
+
+        for (const failure of failures) {
+            const row = tbody.insertRow();
+
+            const values = [
+                failure.lineNumber,
+                failure.barcode,
+                failure.chrtId,
+                reasons[failure.reason] ?? failure.reason,
+                failure.details,
+                failure.httpStatus,
+                failure.requestId
+            ];
+
+            for (const value of values) {
+                row.insertCell().textContent = value ?? "—";
+            }
+        }
+    }
+
+    function renderStatus(data) {
+        const status = document.getElementById("status");
+
+        if (data.runId == null) {
+            status.textContent = "Синхронизация ещё не выполнялась";
+            status.className = "muted";
+        } else if (data.finishedAt == null) {
+            status.textContent = data.attempts > 1
+                ? "Выполняется повторная попытка"
+                : "Выполняется синхронизация";
+
+            status.className = "warning";
+        } else if (data.success === true) {
+            status.textContent = "Синхронизация завершена успешно";
+            status.className = "success";
+        } else {
+            status.textContent = "Синхронизация завершена с ошибками";
+            status.className = "danger";
+        }
+
+        setText("startedAt", formatDate(data.startedAt));
+        setText("finishedAt", formatDate(data.finishedAt));
+        setText("updatedCount", data.updatedCount);
+        setText("failedCount", data.failedCount);
+        setText("mode", data.mode);
+        setText("attempts", data.attempts);
+        setText("lastError", data.lastError || "—");
+
+        setText(
+            "fileModifiedAt",
+            formatDate(data.fileModifiedAt)
+        );
+
+        setText(
+            "staleAfterMinutes",
+            `${data.staleAfterMinutes} мин.`
+        );
+
+        const fileStatus = document.getElementById("fileStatus");
+
+        if (data.isFileStale === true) {
+            fileStatus.textContent = "Файл устарел";
+            fileStatus.className = "danger";
+        } else if (data.isFileStale === false) {
+            fileStatus.textContent = "Файл актуален";
+            fileStatus.className = "success";
+        } else {
+            fileStatus.textContent = "Нет данных о времени файла";
+            fileStatus.className = "warning";
+        }
+
+        renderFailures(data.failures ?? []);
+    }
+
+    async function refresh() {
+        if (loading) {
+            return;
+        }
+
+        clearTimeout(timer);
+        loading = true;
+
+        const button = document.getElementById("refreshButton");
+        const connection = document.getElementById("connectionStatus");
+
+        button.disabled = true;
+
+        try {
+            const response = await fetch("/api/status", {
+                cache: "no-store",
+                signal: AbortSignal.timeout(10000)
+            });
+
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+
+            const data = await response.json();
+
+            renderStatus(data);
+
+            connection.textContent = "Соединение с сервисом установлено";
+            connection.className = "success";
+
+            setText("lastRefresh", formatDate(Date.now()));
+        } catch {
+            connection.textContent =
+                "Не удалось обновить данные. Отображается последнее полученное состояние.";
+
+            connection.className = "danger";
+        } finally {
+            loading = false;
+            button.disabled = false;
+            timer = setTimeout(refresh, refreshInterval);
+        }
+    }
+
+    document.getElementById("refreshButton")
+        .addEventListener("click", refresh);
+
+    refresh();</script>
+</body>
+</html>

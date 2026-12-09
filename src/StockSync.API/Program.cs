@@ -29,11 +29,16 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
 app.UseAuthorization();
 
 app.MapControllers();
 
 await app.RunAsync();
+
 return (int)SyncExitCode.Success;
 
 /// <summary>

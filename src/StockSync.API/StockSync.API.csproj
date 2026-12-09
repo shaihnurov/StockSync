@@ -22,9 +22,5 @@
     <ProjectReference Include="..\StockSync.Persistence\StockSync.Persistence.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Folder Include="Controllers\V1\" />
-  </ItemGroup>
-
 </Project>
 
