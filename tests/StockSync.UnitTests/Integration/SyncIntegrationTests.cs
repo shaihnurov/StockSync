@@ -48,7 +48,7 @@ public sealed class SyncIntegrationTests
 
         Assert.Equal(3, fixture.Api.Stocks.Count);
 
-        Assert.Equal(1, fixture.Api.Stocks[101]);
+        Assert.Equal(0, fixture.Api.Stocks[101]);
         Assert.Equal(7, fixture.Api.Stocks[102]);
         Assert.Equal(9, fixture.Api.Stocks[103]);
 
@@ -306,5 +306,43 @@ public sealed class SyncIntegrationTests
         Assert.Equal(FailureReason.StockVerificationFailed, failure.Reason);
 
         Assert.Equal(101UL, failure.ChrtId);
+    }
+
+    /// <summary>
+    /// Проверяет обнуление ранее положительного остатка при отсутствии товара в актуальной складской выгрузке
+    /// </summary>
+    [Fact]
+    public async Task Normal_ProductSoldOut_UpdatesStockToZero()
+    {
+        using var fixture = new SyncIntegrationFixture();
+
+        await fixture.WriteCsvAsync("1010;15");
+
+        var (ExitCode, Status) = await fixture.RunAsync();
+
+        Assert.Equal(SyncExitCode.Success, ExitCode);
+        Assert.Equal(15, fixture.Api.Stocks[101]);
+
+        await fixture.WriteCsvAsync("1010;0");
+
+        var result = await fixture.RunAsync();
+
+        var run = Assert.IsType<SyncRun>(result.Status.Run);
+
+        Assert.Equal(SyncExitCode.Success, result.ExitCode);
+        Assert.Equal(SyncMode.Normal, run.Mode);
+        Assert.True(run.Success);
+        Assert.Equal(1, run.Attempts);
+        Assert.Equal(1, run.UpdatedCount);
+        Assert.Equal(0, run.FailedCount);
+
+        Assert.Empty(result.Status.Failures);
+        Assert.Equal(0, fixture.Api.Stocks[101]);
+
+        var writes = fixture.Api.Writes.ToArray();
+
+        Assert.Equal(2, writes.Length);
+        Assert.Equal(15, writes[0][101]);
+        Assert.Equal(0, writes[1][101]);
     }
 }

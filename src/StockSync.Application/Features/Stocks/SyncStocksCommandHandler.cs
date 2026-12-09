@@ -258,7 +258,11 @@ public sealed class SyncStocksCommandHandler(IStockFileReader reader, IProductMa
                 .Select(group => new SyncTarget
                 {
                     Barcode = group.First().Barcode,
-                    Balance = new StockBalance { ChrtId = group.Key, Amount = 1 }
+                    Balance = new StockBalance 
+                    { 
+                        ChrtId = group.Key, 
+                        Amount = 1 
+                    }
                 })];
         }
 
@@ -283,7 +287,11 @@ public sealed class SyncStocksCommandHandler(IStockFileReader reader, IProductMa
             candidates.Add(new SyncTarget
             {
                 Barcode = row.Barcode, LineNumber = row.LineNumber,
-                Balance = new StockBalance { ChrtId = ids[0], Amount = row.Amount == 0 ? 1 : row.Amount }
+                Balance = new StockBalance 
+                { 
+                    ChrtId = ids[0],
+                    Amount = row.Amount
+                }
             });
         }
 
