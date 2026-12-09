@@ -16,17 +16,18 @@ public sealed class WbRateLimitHandler(WbRequestRateLimiter limiter, TimeProvide
     private readonly TimeProvider _timeProvider = timeProvider;
 
     /// <summary>
-    /// Ожидает разрешение на отправку и учитывает дополнительную задержку после ответа
+    /// Ожидает разрешение на отправку запроса и учитывает ограничения частоты из ответа API
     /// </summary>
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
-        await _limiter.WaitAsync(cancellationToken);
+        await _limiter.WaitAsync(ct);
 
-        var response = await base.SendAsync(request, cancellationToken);
+        var response = await base.SendAsync(request, ct);
+
+        if (response.Headers.TryGetValues("X-Ratelimit-Remaining", out var remainingValues) && remainingValues.Any(value => value.Trim() == "0"))
+            _limiter.Defer(_limiter.MinimumInterval);
 
         if ((int)response.StatusCode is >= 400 and < 500)
-            // Согласно Swagger 4XX marketplace учитывается как 10 запросов:
-            // 10 * 200 мс = 2 секунды. Используем консервативную общую паузу
             _limiter.Defer(TimeSpan.FromSeconds(2));
 
         if (WbErrorParser.GetRetryAfter(response.Headers, _timeProvider) is { } retryAfter)

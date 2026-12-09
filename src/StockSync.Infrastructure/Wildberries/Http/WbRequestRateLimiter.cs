@@ -19,6 +19,11 @@ public sealed class WbRequestRateLimiter : IDisposable
     private readonly TimeSpan _interval;
 
     /// <summary>
+    /// Возвращает минимальный интервал между HTTP-запросами
+    /// </summary>
+    public TimeSpan MinimumInterval => _interval;
+
+    /// <summary>
     /// Семафор для последовательной выдачи разрешений на отправку
     /// </summary>
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -44,14 +49,18 @@ public sealed class WbRequestRateLimiter : IDisposable
     private TimeSpan _blockedDuration;
 
     /// <summary>
-    /// Создаёт общий ограничитель запросов с учётом лимита Content API
+    /// Создаёт общий ограничитель запросов с учётом настроенной частоты и минимального интервала
     /// </summary>
     public WbRequestRateLimiter(IOptions<WbOptions> options, TimeProvider timeProvider)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.Value.MaxRequestsPerSecond);
 
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.Value.MinRequestIntervalMilliseconds);
+
         _timeProvider = timeProvider;
-        _interval = TimeSpan.FromSeconds(Math.Max(1.0 / options.Value.MaxRequestsPerSecond, 0.75));
+
+        _interval = TimeSpan.FromMilliseconds(Math.Max(1000.0 / options.Value.MaxRequestsPerSecond, 
+            Math.Max(750, options.Value.MinRequestIntervalMilliseconds)));
     }
 
     /// <summary>

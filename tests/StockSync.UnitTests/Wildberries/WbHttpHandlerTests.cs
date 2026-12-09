@@ -86,7 +86,50 @@ public sealed class WbHttpHandlerTests
         var timestamps = starts.ToArray();
 
         Assert.Equal(2, timestamps.Length);
-        Assert.True(timeProvider.GetElapsedTime(timestamps[0], timestamps[1]) >= TimeSpan.FromMilliseconds(950));
+        Assert.True(timeProvider.GetElapsedTime(timestamps[0], timestamps[1]) >= TimeSpan.FromMilliseconds(1400));
+    }
+
+    /// <summary>
+    /// Проверяет дополнительную задержку после успешного ответа с исчерпанным лимитом запросов
+    /// </summary>
+    [Fact]
+    public async Task RateLimitHandler_ExhaustedLimit_DefersNextRequest()
+    {
+        var timeProvider = TimeProvider.System;
+
+        using var limiter = new WbRequestRateLimiter(
+            Options.Create(new WbOptions
+            {
+                MaxRequestsPerSecond = 1,
+                MinRequestIntervalMilliseconds = 1500
+            }), timeProvider);
+
+        var starts = new ConcurrentQueue<long>();
+
+        using var first = new HttpClient(new WbRateLimitHandler(limiter, timeProvider)
+        {
+            InnerHandler = new StubHttpMessageHandler(
+                async (_, ct) =>
+                {
+                    await Task.Delay(350, ct);
+
+                    var response = new HttpResponseMessage(HttpStatusCode.OK);
+                    response.Headers.TryAddWithoutValidation("X-Ratelimit-Remaining", "0");
+
+                    return response;
+                })
+        });
+
+        using var second = CreateRateLimitedClient(limiter, timeProvider, starts);
+        using var firstResponse = await first.GetAsync("https://marketplace.example/api/v3/warehouses");
+
+        var afterResponse = timeProvider.GetTimestamp();
+
+        using var secondResponse = await second.GetAsync("https://marketplace.example/api/v3/stocks/1");
+
+        var elapsed = timeProvider.GetElapsedTime(afterResponse, Assert.Single(starts));
+
+        Assert.True(elapsed >= TimeSpan.FromMilliseconds(1400));
     }
 
     /// <summary>

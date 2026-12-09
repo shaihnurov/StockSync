@@ -24,6 +24,7 @@ public static class InfrastructureServiceExtensions
                 IsValidUrl(options.CommonBaseUrl), "Некорректные адреса API Wildberries")
             .Validate(options => options.MaxRequestsPerSecond > 0, "Лимит запросов должен быть положительным")
             .Validate(options => options.WarehouseId is null or > 0, "Идентификатор склада должен быть положительным")
+            .Validate(options => options.MinRequestIntervalMilliseconds > 0, "Минимальный интервал между запросами должен быть положительным")
             .ValidateOnStart();
 
         services.AddOptions<WarehouseSelectionOptions>().Bind(configuration.GetSection(WarehouseSelectionOptions.SectionName));

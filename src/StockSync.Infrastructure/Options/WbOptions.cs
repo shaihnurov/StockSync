@@ -51,6 +51,11 @@ public sealed class WbOptions
     public bool UseProxy { get; set; } = false;
 
     /// <summary>
+    /// Минимальный интервал между HTTP запросами к Wildberries в миллисекундах
+    /// </summary>
+    public int MinRequestIntervalMilliseconds { get; set; } = 1500;
+
+    /// <summary>
     /// Возвращает токен контента или токен маркетплейса, если отдельный токен контента не задан
     /// </summary>
     public string EffectiveContentToken => string.IsNullOrWhiteSpace(ContentToken) ? MarketplaceToken : ContentToken;
