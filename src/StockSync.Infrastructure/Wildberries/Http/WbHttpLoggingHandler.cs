@@ -67,6 +67,17 @@ public sealed class WbHttpLoggingHandler(ILogger<WbHttpLoggingHandler> logger, I
                 request.Method.Method, Redact(request.RequestUri?.ToString() ?? string.Empty));
             throw;
         }
+        catch (HttpRequestException exception)
+        {
+            _logger.LogError("WB HTTP ошибка: {Method} {Url}\n" + "Категория ошибки: {HttpRequestError}\n" + "Сообщение: {ErrorMessage}\n" +
+                "Вложенное исключение: {InnerExceptionType}\n" + "Причина: {InnerExceptionMessage}\n" + "Продолжительность: {ElapsedMilliseconds} мс",
+                request.Method.Method, Redact(request.RequestUri?.ToString() ?? string.Empty),
+                exception.HttpRequestError, Redact(exception.Message),
+                exception.InnerException?.GetType().Name, Redact(exception.InnerException?.Message ?? string.Empty),
+                stopwatch.ElapsedMilliseconds);
+
+            throw;
+        }
         catch (Exception exception)
         {
             _logger.LogError("WB HTTP ошибка: {Method} {Url}, {ExceptionType}, {ElapsedMilliseconds} мс", request.Method.Method, 

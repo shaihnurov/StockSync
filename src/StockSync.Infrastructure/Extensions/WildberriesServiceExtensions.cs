@@ -43,14 +43,16 @@ public static class WildberriesServiceExtensions
     }
 
     /// <summary>
-    /// Настраивает транспорт и последовательность HTTP-обработчиков
+    /// Настраивает транспорт и последовательность HTTP обработчиков
     /// </summary>
     private static void Configure(IHttpClientBuilder builder)
     {
-        builder.ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
-        {
-            AllowAutoRedirect = false,
-            UseCookies = false
-        }).RemoveAllLoggers().AddHttpMessageHandler<WbHttpLoggingHandler>().AddHttpMessageHandler<WbRateLimitHandler>();
+        builder.ConfigurePrimaryHttpMessageHandler(provider =>
+            new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+                UseCookies = false,
+                UseProxy = provider.GetRequiredService<IOptions<WbOptions>>().Value.UseProxy
+            }).RemoveAllLoggers().AddHttpMessageHandler<WbHttpLoggingHandler>().AddHttpMessageHandler<WbRateLimitHandler>();
     }
 }

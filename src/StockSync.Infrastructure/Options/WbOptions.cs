@@ -46,6 +46,11 @@ public sealed class WbOptions
     public int MaxRequestsPerSecond { get; set; } = 1;
 
     /// <summary>
+    /// Определяет необходимость использования системного прокси при выполнении HTTP-запросов
+    /// </summary>
+    public bool UseProxy { get; set; } = false;
+
+    /// <summary>
     /// Возвращает токен контента или токен маркетплейса, если отдельный токен контента не задан
     /// </summary>
     public string EffectiveContentToken => string.IsNullOrWhiteSpace(ContentToken) ? MarketplaceToken : ContentToken;
