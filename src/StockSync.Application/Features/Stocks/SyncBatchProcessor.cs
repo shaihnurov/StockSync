@@ -117,7 +117,7 @@ internal static class SyncBatchProcessor
             Reason = reason,
             Details = details,
             HttpStatus = response?.HttpStatusCode,
-            RequestId = error?.RequestId ?? response?.Errors.FirstOrDefault()?.RequestId
+            RequestId = error?.RequestId ?? (response is not null && response.Errors.Count > 0 ? response.Errors[0].RequestId : null)
         };
     }
 

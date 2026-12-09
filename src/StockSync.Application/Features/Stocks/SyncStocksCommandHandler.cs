@@ -331,7 +331,7 @@ public sealed class SyncStocksCommandHandler(IStockFileReader reader, IProductMa
             Reason = FailureReason.WildberriesApiError,
             Details = details + " " + SyncBatchProcessor.Describe(response),
             HttpStatus = response.HttpStatusCode,
-            RequestId = response.Errors.FirstOrDefault()?.RequestId
+            RequestId = response.Errors.Count > 0 ? response.Errors[0].RequestId : null
         });
 
         return new SyncAttemptResult
@@ -349,7 +349,7 @@ public sealed class SyncStocksCommandHandler(IStockFileReader reader, IProductMa
     {
         run.UpdatedCount = result.UpdatedCount;
         run.FailedCount = result.Failures.Count;
-        run.LastError = result.Failures.FirstOrDefault()?.Details;
+        run.LastError = result.Failures.Count > 0 ? result.Failures[0].Details : null;
         await failures.ReplaceForRunAsync(run.Id, result.Failures, cancellationToken);
         await runs.UpdateAsync(run, cancellationToken);
     }
