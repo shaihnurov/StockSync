@@ -1,11 +1,14 @@
 using MediatR;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using StockSync.API.Startup;
 using StockSync.Application.Common.Options;
 using StockSync.Application.Features.Stocks;
 using StockSync.Domain.Entities;
+using StockSync.Infrastructure.Hosting;
 
-namespace StockSync.API.BackgroundServices;
+namespace StockSync.Infrastructure.BackgroundServices;
 
 /// <summary>
 /// Запускает последовательные проходы синхронизации по расписанию или один проход в режиме --once

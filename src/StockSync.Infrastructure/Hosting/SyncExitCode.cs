@@ -1,4 +1,4 @@
-namespace StockSync.API.Startup;
+namespace StockSync.Infrastructure.Hosting;
 
 /// <summary>
 /// Коды завершения процесса в режиме однократной синхронизации

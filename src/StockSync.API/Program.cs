@@ -2,6 +2,7 @@ using Serilog;
 using StockSync.API.Extensions;
 using StockSync.API.Startup;
 using StockSync.Persistence.Extensions;
+using StockSync.Infrastructure.Hosting;
 
 var launch = SyncLaunchArguments.Parse(args);
 
