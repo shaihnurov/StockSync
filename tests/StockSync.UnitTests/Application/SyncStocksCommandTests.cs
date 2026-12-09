@@ -21,16 +21,19 @@ namespace StockSync.UnitTests.Application;
 public sealed class SyncStocksCommandTests
 {
     /// <summary>
-    /// Проверяет сопоставление баркода с chrtId, бизнес-правило 0 -> 1 и проверку записи
+    /// Проверяет сопоставление штрихкодов с chrtId, сохранение нулевых остатков и проверку результата записи
     /// </summary>
     [Fact]
-    public async Task Normal_MapsBarcodeAndSendsOneForZero()
+    public async Task Normal_MapsBarcodeAndPreservesZeroAmount()
     {
         var fixture = new Fixture();
+
         fixture.SetMappings(("001", 7UL), ("002", 9UL));
+
         fixture.SetFile(Fresh(fixture, Row("001", 0), Row("002", 138, 3)));
-        fixture.Stocks.GetStocksAsync(10, Arg.Any<IReadOnlyCollection<ulong>>(), 
-            Arg.Any<CancellationToken>()).Returns(Success<IReadOnlyList<StockBalance>>([Balance(7, 1), Balance(9, 138)]));
+
+        fixture.Stocks.GetStocksAsync(10, Arg.Any<IReadOnlyCollection<ulong>>(),
+            Arg.Any<CancellationToken>()).Returns(Success<IReadOnlyList<StockBalance>>([Balance(7, 0), Balance(9, 138)]));
 
         var run = await fixture.ExecuteAsync();
 
@@ -40,9 +43,11 @@ public sealed class SyncStocksCommandTests
         Assert.Equal(1, run.Attempts);
         Assert.NotNull(run.FinishedAt);
         Assert.Empty(fixture.SavedFailures);
-        await fixture.Stocks.Received(1).UpdateStocksAsync(10,
-            Arg.Is<IReadOnlyCollection<StockBalance>>(stocks =>
-                stocks.Count == 2 && stocks.Any(stock => stock.ChrtId == 7 && stock.Amount == 1) &&
+
+        await fixture.Stocks.Received(1).UpdateStocksAsync(
+            10,
+            Arg.Is<IReadOnlyCollection<StockBalance>>(stocks => stocks.Count == 2 &&
+                stocks.Any(stock => stock.ChrtId == 7 && stock.Amount == 0) &&
                 stocks.Any(stock => stock.ChrtId == 9 && stock.Amount == 138)),
             Arg.Any<CancellationToken>());
     }
