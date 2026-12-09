@@ -496,3 +496,4 @@ exchange/stocks.csv
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+/src/StockSync.API/exchange
