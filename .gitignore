@@ -504,3 +504,6 @@ exchange/stocks.csv
 
 # Архивы сдачи проекта
 StockSync*.zip
+/agents
+/graphify-out
+*.graphifyignore
